@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Verdant Horizon 3D — v4.0 Realistic Oakhaven Edition</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="game-container"><canvas id="three-canvas"></canvas></div>
+<div id="label-layer"></div>
+<div id="popup-layer"></div>
+<div id="toast-area"></div>
+<div id="context-hint"></div>
+
+<div id="hud">
+  <div class="hud-top">
+    <div class="panel status-card">
+      <div class="status-row">
+        <span class="day-badge" id="day-time">Day 1 • 09:00</span>
+        <span class="gold-badge" id="gold-val">120 G</span>
+      </div>
+      <div class="bar-wrap">
+        <span class="ic-slot" data-ic="bolt"></span>
+        <div class="bar-track"><div class="bar-fill bar-energy" id="energy-bar" style="width:100%"></div></div>
+        <span id="energy-val">100</span>
+      </div>
+      <div class="bar-wrap">
+        <span class="ic-slot" data-ic="drop"></span>
+        <div class="bar-track"><div class="bar-fill bar-water" id="water-bar" style="width:100%"></div></div>
+        <span id="water-val">20/20</span>
+      </div>
+      <div class="pill-row">
+        <span class="biome-pill" id="biome-pill">Oakhaven Valley</span>
+        <span class="weather-pill" id="weather-pill">Clear</span>
+      </div>
+    </div>
+
+    <div class="top-right">
+      <div class="quick-btns">
+        <button class="icon-btn" id="btn-town" title="Town (T)"><span class="ic-slot" data-ic="town"></span><span>Town</span></button>
+        <button class="icon-btn" id="btn-home" title="Home (H)"><span class="ic-slot" data-ic="home"></span><span>Home</span></button>
+        <button class="icon-btn" id="btn-market" title="Market (M)"><span class="ic-slot" data-ic="cart"></span><span>Market</span></button>
+        <button class="icon-btn" id="btn-sleep" title="Sleep"><span class="ic-slot" data-ic="moon"></span><span>Sleep</span></button>
+        <button class="icon-btn" id="btn-gfx" title="Graphics"><span class="ic-slot" data-ic="gear"></span></button>
+      </div>
+    </div>
+  </div>
+
+  <div class="hud-bottom">
+    <div class="panel hotbar" id="hotbar">
+      <button class="slot active" data-tool="0"><span class="slot-key">1</span><span class="ic-slot lg" data-ic="hoe"></span><span class="slot-label">Hoe</span></button>
+      <button class="slot" data-tool="1"><span class="slot-key">2</span><span class="ic-slot lg" data-ic="sprout"></span><span class="slot-label">Plant</span><span class="slot-count" id="seed-count">6</span></button>
+      <button class="slot" data-tool="2"><span class="slot-key">3</span><span class="ic-slot lg" data-ic="drop"></span><span class="slot-label">Water</span></button>
+      <button class="slot" data-tool="3"><span class="slot-key">4</span><span class="ic-slot lg" data-ic="axe"></span><span class="slot-label">Harvest</span></button>
+      <button class="seed-cycle-btn" id="seed-cycle-btn"><span class="ic-slot" data-ic="sprout"></span><span id="seed-name">Turnip</span></button>
+    </div>
+  </div>
+</div>
+
+<div id="touch-joystick"><div id="touch-knob"></div></div>
+<button id="touch-action-btn" aria-label="Action"><span class="ic-slot lg" data-ic="hoe"></span></button>
+
+<div class="modal-backdrop" id="npc-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title" id="npc-modal-title">Villager</div>
+      <button class="close-btn" id="npc-close">&times;</button>
+    </div>
+    <div class="modal-body">
+      <div id="npc-role" class="npc-role"></div>
+      <div id="npc-hearts" class="npc-hearts"></div>
+      <p id="npc-line" class="npc-line"></p>
+      <div id="npc-actions" class="modal-actions"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="market-modal">
+  <div class="modal">
+    <div class="modal-header">
+      <div class="modal-title">Oakhaven Market</div>
+      <button class="close-btn" id="market-close">&times;</button>
+    </div>
+    <div class="modal-body" id="market-body"></div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="game.js"></script>
+</body>
+</html>
