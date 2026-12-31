@@ -9,6 +9,8 @@
     cart: '<svg class="svg-ic" viewBox="0 0 24 24"><circle cx="9" cy="20" r="1.5"/><circle cx="18" cy="20" r="1.5"/><path d="M2 3h3l2.4 12.2a2 2 0 002 1.6h9.2a2 2 0 002-1.6L22 7H6"/></svg>',
     moon: '<svg class="svg-ic" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>',
     gear: '<svg class="svg-ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.6 1.6 0 00.3 1.8l.1.1a2 2 0 01-2.8 2.8l-.1-.1a1.6 1.6 0 00-1.8-.3 1.6 1.6 0 00-1 1.5V21a2 2 0 01-4 0v-.1a1.6 1.6 0 00-1-1.5 1.6 1.6 0 00-1.8.3l-.1.1a2 2 0 01-2.8-2.8l.1-.1a1.6 1.6 0 00.3-1.8 1.6 1.6 0 00-1.5-1H3a2 2 0 010-4h.1a1.6 1.6 0 001.5-1 1.6 1.6 0 00-.3-1.8l-.1-.1a2 2 0 012.8-2.8l.1.1a1.6 1.6 0 001.8.3H9a1.6 1.6 0 001-1.5V3a2 2 0 014 0v.1a1.6 1.6 0 001 1.5 1.6 1.6 0 001.8-.3l.1-.1a2 2 0 012.8 2.8l-.1.1a1.6 1.6 0 00-.3 1.8V9a1.6 1.6 0 001.5 1H21a2 2 0 010 4h-.1a1.6 1.6 0 00-1.5 1z"/></svg>',
+    vol: '<svg class="svg-ic" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM15.5 8.5a5 5 0 010 7M19 5a10 10 0 010 14"/></svg>',
+    mute: '<svg class="svg-ic" viewBox="0 0 24 24"><path d="M11 5L6 9H2v6h4l5 4V5zM23 9l-6 6M17 9l6 6"/></svg>',
     hoe: '<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M14 4l6 6M4 20L17 7M12 6l4-4 6 6-4 4"/></svg>',
     sprout: '<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M12 21V9M12 9c0-4 3-6 7-6 0 4-3 6-7 6zM12 13c0-3.5-2.5-5.5-6-5.5 0 3.5 2.5 5.5 6 5.5z"/></svg>',
     axe: '<svg class="svg-ic lg" viewBox="0 0 24 24"><path d="M4 20L15 9M14 4c3 0 6 2 6 5l-5 4-4-4 3-5z"/></svg>'
@@ -29,6 +31,46 @@
   const lerpAngle = (a, b, t) => a + ((((b - a + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * t);
   const smoothstep = (e0, e1, x) => { const t = Math.max(0, Math.min(1, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
+  // Procedural Web Audio Engine (ambient wind + fountain trickle + cozy SFX)
+  const audio = { ctx: null, enabled: true, waterGain: null, windGain: null, started: false };
+  function initAudio() {
+    if (audio.started || !audio.enabled) return;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ctx = new AC(); audio.ctx = ctx; audio.started = true;
+      const len = ctx.sampleRate * 2, buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+      let b0 = 0; for (let i = 0; i < len; i++) { b0 = 0.96 * b0 + (Math.random() * 2 - 1) * 0.04; ch[i] = b0 * 2.2; }
+      const src = ctx.createBufferSource(); src.buffer = buf; src.loop = true;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 420;
+      const wg = ctx.createGain(); wg.gain.value = 0.04; src.connect(lp); lp.connect(wg); wg.connect(ctx.destination); src.start();
+      audio.windGain = wg;
+      const wsrc = ctx.createBufferSource(); wsrc.buffer = buf; wsrc.loop = true;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1150; bp.Q.value = 0.7;
+      const fg = ctx.createGain(); fg.gain.value = 0; wsrc.connect(bp); bp.connect(fg); fg.connect(ctx.destination); wsrc.start();
+      audio.waterGain = fg;
+    } catch (_) {}
+  }
+  function sfx(type) {
+    if (!audio.enabled || !audio.ctx) return;
+    try {
+      const ctx = audio.ctx, now = ctx.currentTime;
+      const tone = (f0, f1, dur, vol = 0.08, wave = 'triangle') => {
+        const o = ctx.createOscillator(), g = ctx.createGain();
+        o.type = wave; o.frequency.setValueAtTime(f0, now); o.frequency.exponentialRampToValueAtTime(f1, now + dur);
+        g.gain.setValueAtTime(vol, now); g.gain.exponentialRampToValueAtTime(0.001, now + dur);
+        o.connect(g); g.connect(ctx.destination); o.start(now); o.stop(now + dur);
+      };
+      if (type === 'till') tone(170, 75, 0.12, 0.1, 'sawtooth');
+      else if (type === 'plant') tone(320, 480, 0.1, 0.07, 'sine');
+      else if (type === 'water') tone(520, 880, 0.14, 0.06, 'sine');
+      else if (type === 'chop') tone(140, 58, 0.11, 0.12, 'square');
+      else if (type === 'harvest') { tone(440, 660, 0.12, 0.08, 'triangle'); setTimeout(() => tone(660, 880, 0.12, 0.07, 'triangle'), 70); }
+      else if (type === 'coin') { tone(880, 1180, 0.09, 0.07, 'sine'); setTimeout(() => tone(1180, 1520, 0.14, 0.06, 'sine'), 65); }
+      else if (type === 'sleep') { tone(392, 523, 0.28, 0.06, 'sine'); }
+    } catch (_) {}
+  }
+
   const CROPS = {
     turnip:     { name: 'Turnip',     cost: 15, sell: 38,  growSecs: 18, color: 0xf4a261 },
     strawberry: { name: 'Strawberry', cost: 35, sell: 68,  growSecs: 28, color: 0xe63946 },
@@ -36,25 +78,33 @@
     pumpkin:    { name: 'Pumpkin',    cost: 85, sell: 230, growSecs: 50, color: 0xe76f21 }
   };
   const CROP_KEYS = Object.keys(CROPS);
+  const TOOLS = [
+    { name: 'Iron',   cost: 0,   energy: 3, chopDmg: 1, bonus: 1.0, metal: 0x8e969d },
+    { name: 'Copper', cost: 80,  energy: 2, chopDmg: 2, bonus: 1.2, metal: 0xc87544 },
+    { name: 'Steel',  cost: 160, energy: 1, chopDmg: 2, bonus: 1.4, metal: 0xd0dce5 },
+    { name: 'Gold',   cost: 280, energy: 1, chopDmg: 3, bonus: 1.65, metal: 0xf5c542 }
+  ];
   const WEATHERS = ['Clear', 'Breeze', 'Rain'];
   const SAVE_KEY = 'verdant_horizon_v6_save';
 
   const state = {
     day: 1, timeMinutes: 9 * 60 + 30, gold: 120, energy: 100, maxEnergy: 100,
-    water: 20, maxWater: 20, activeTool: 0, activeSeedIdx: 0, weatherIdx: 0,
+    water: 20, maxWater: 20, activeTool: 0, activeSeedIdx: 0, weatherIdx: 0, toolLevel: 0,
     seeds: { turnip: 6, strawberry: 2, corn: 0, pumpkin: 0 },
     bag: { turnip: 0, strawberry: 0, corn: 0, pumpkin: 0, wood: 0 },
     friendship: { clara: 1, bram: 1, milo: 1, tessa: 1 }, miloGiftDay: 0,
     plots: {},
-    player: { x: 13.0, z: 0.8, yaw: 1.35, vx: 0, vz: 0, speed: 6.4, walkCycle: 0, swing: 0, swingDur: 0.38 }
+    player: { x: 13.0, z: 0.8, yaw: 1.35, vx: 0, vz: 0, speed: 6.4, walkCycle: 0, swing: 0, swingDur: 0.36 }
   };
 
+  function sellMult() { return TOOLS[state.toolLevel]?.bonus || 1.0; }
   function saveGame() {
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify({
         day: state.day, timeMinutes: Math.floor(state.timeMinutes), gold: state.gold,
         energy: state.energy, water: state.water, seeds: state.seeds, bag: state.bag,
-        friendship: state.friendship, miloGiftDay: state.miloGiftDay, plots: state.plots, weatherIdx: state.weatherIdx
+        friendship: state.friendship, miloGiftDay: state.miloGiftDay, plots: state.plots,
+        weatherIdx: state.weatherIdx, toolLevel: state.toolLevel
       }));
     } catch (_) {}
   }
@@ -63,7 +113,8 @@
       const raw = localStorage.getItem(SAVE_KEY);
       if (!raw) return;
       const d = JSON.parse(raw);
-      ['day','timeMinutes','gold','energy','water','miloGiftDay','weatherIdx'].forEach(k => { if (typeof d[k] === 'number') state[k] = d[k]; });
+      ['day','timeMinutes','gold','energy','water','miloGiftDay','weatherIdx','toolLevel'].forEach(k => { if (typeof d[k] === 'number') state[k] = d[k]; });
+      state.toolLevel = Math.max(0, Math.min(TOOLS.length - 1, state.toolLevel || 0));
       if (d.seeds) Object.assign(state.seeds, d.seeds);
       if (d.bag) Object.assign(state.bag, d.bag);
       if (d.friendship) Object.assign(state.friendship, d.friendship);
@@ -72,6 +123,8 @@
   }
   loadGame();
 
+  const popups = [];
+  let spawnPopupFn = () => {};
   function updateHUD() {
     const h = Math.floor(state.timeMinutes / 60) % 24, m = Math.floor(state.timeMinutes % 60);
     document.getElementById('day-time').textContent = `Day ${state.day} • ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
@@ -88,31 +141,37 @@
   }
 
   function openMarket() {
+    initAudio();
     const body = document.getElementById('market-body');
+    const mult = sellMult();
     const buyRows = CROP_KEYS.map(k => `<div class="shop-row"><span>${CROPS[k].name} Seeds (own ${state.seeds[k]})</span><button class="btn-primary" data-buy="${k}">Buy ${CROPS[k].cost} G</button></div>`).join('');
     const bagEntries = Object.entries(state.bag).filter(([,v]) => v > 0);
     const sellRows = bagEntries.length
       ? bagEntries.map(([k, v]) => {
-          const price = k === 'wood' ? 18 : CROPS[k].sell;
+          const base = k === 'wood' ? 18 : CROPS[k].sell;
+          const unit = Math.round(base * mult);
           const label = k === 'wood' ? 'Hardwood' : CROPS[k].name;
-          return `<div class="shop-row"><span>Sell ${label} ×${v}</span><button class="btn-primary" data-sell="${k}">+${price * v} G</button></div>`;
+          return `<div class="shop-row"><span>Sell ${label} ×${v}</span><button class="btn-primary" data-sell="${k}">+${unit * v} G</button></div>`;
         }).join('')
       : '<div class="shop-row"><span>Harvest crops or chop trees to sell here.</span></div>';
-    body.innerHTML = `<div class="npc-role">Buy Seeds</div>${buyRows}<div class="npc-role" style="margin-top:6px">Shipping &amp; Sell</div>${sellRows}`;
+    const tierNote = state.toolLevel > 0 ? ` (${TOOLS[state.toolLevel].name} ×${mult.toFixed(1)})` : '';
+    body.innerHTML = `<div class="npc-role">Buy Seeds</div>${buyRows}<div class="npc-role" style="margin-top:6px">Shipping &amp; Sell${tierNote}</div>${sellRows}`;
     body.querySelectorAll('[data-buy]').forEach(btn => btn.onclick = () => {
       const k = btn.dataset.buy;
       if (state.gold < CROPS[k].cost) { showToast('Not enough gold!'); return; }
-      state.gold -= CROPS[k].cost; state.seeds[k]++; saveGame(); updateHUD(); openMarket();
+      state.gold -= CROPS[k].cost; state.seeds[k]++; sfx('coin'); saveGame(); updateHUD(); openMarket();
     });
     body.querySelectorAll('[data-sell]').forEach(btn => btn.onclick = () => {
       const k = btn.dataset.sell, qty = state.bag[k] || 0; if (!qty) return;
-      const earn = (k === 'wood' ? 18 : CROPS[k].sell) * qty;
-      state.gold += earn; state.bag[k] = 0; showToast(`Sold for +${earn} G!`); saveGame(); updateHUD(); openMarket();
+      const earn = Math.round((k === 'wood' ? 18 : CROPS[k].sell) * mult) * qty;
+      state.gold += earn; state.bag[k] = 0; sfx('coin'); showToast(`Sold for +${earn} G!`); saveGame(); updateHUD(); openMarket();
     });
     document.getElementById('market-modal').classList.add('open');
   }
 
+  let syncToolVisualFn = () => {};
   function openNpc(n) {
+    initAudio();
     state.friendship[n.id] = Math.min(5, (state.friendship[n.id] || 1));
     document.getElementById('npc-modal-title').textContent = n.name;
     document.getElementById('npc-role').textContent = n.role;
@@ -123,13 +182,30 @@
       const b = document.createElement('button'); b.className = 'btn-primary'; b.textContent = 'Open Seed Shop';
       b.onclick = () => { document.getElementById('npc-modal').classList.remove('open'); openMarket(); }; act.appendChild(b);
     }
+    if (n.id === 'bram') {
+      const next = state.toolLevel + 1;
+      if (next < TOOLS.length) {
+        const up = TOOLS[next], b = document.createElement('button'); b.className = 'btn-primary';
+        b.textContent = `Forge ${up.name} Tools (${up.cost} G)`;
+        b.onclick = () => {
+          if (state.gold < up.cost) { showToast(`Need ${up.cost} G for ${up.name} tools!`); return; }
+          state.gold -= up.cost; state.toolLevel = next; state.friendship.bram = Math.min(5, state.friendship.bram + 1);
+          syncToolVisualFn(); sfx('coin'); showToast(`Upgraded to ${up.name} Tools! +Sell bonus`);
+          saveGame(); updateHUD(); openNpc(n);
+        };
+        act.appendChild(b);
+      } else {
+        const tag = document.createElement('div'); tag.className = 'npc-role'; tag.textContent = 'All tools forged to Masterwork Gold!'; act.appendChild(tag);
+      }
+    }
     if (n.id === 'milo' && state.miloGiftDay !== state.day) {
       const b = document.createElement('button'); b.className = 'btn-primary'; b.textContent = 'Claim Croissant (+40 Energy)';
-      b.onclick = () => { state.miloGiftDay = state.day; state.energy = Math.min(state.maxEnergy, state.energy + 40); state.friendship.milo = Math.min(5, state.friendship.milo + 1); showToast('+40 Energy from Milo!'); saveGame(); updateHUD(); b.remove(); }; act.appendChild(b);
+      b.onclick = () => { state.miloGiftDay = state.day; state.energy = Math.min(state.maxEnergy, state.energy + 40); state.friendship.milo = Math.min(5, state.friendship.milo + 1); sfx('harvest'); showToast('+40 Energy from Milo!'); saveGame(); updateHUD(); b.remove(); }; act.appendChild(b);
     }
     if (n.id === 'tessa' && state.bag.wood > 0) {
-      const b = document.createElement('button'); b.className = 'btn-primary'; b.textContent = `Sell Hardwood ×${state.bag.wood} (+${state.bag.wood * 28} G)`;
-      b.onclick = () => { const g = state.bag.wood * 28; state.gold += g; state.bag.wood = 0; state.friendship.tessa = Math.min(5, state.friendship.tessa + 1); showToast(`Tessa paid +${g} G bonus!`); saveGame(); updateHUD(); b.remove(); }; act.appendChild(b);
+      const pay = Math.round(state.bag.wood * 28 * sellMult());
+      const b = document.createElement('button'); b.className = 'btn-primary'; b.textContent = `Sell Hardwood ×${state.bag.wood} (+${pay} G)`;
+      b.onclick = () => { state.gold += pay; state.bag.wood = 0; state.friendship.tessa = Math.min(5, state.friendship.tessa + 1); sfx('coin'); showToast(`Tessa paid +${pay} G bonus!`); saveGame(); updateHUD(); b.remove(); }; act.appendChild(b);
     }
     document.getElementById('npc-modal').classList.add('open');
   }
@@ -141,6 +217,7 @@
   let gfxIdx = 1;
 
   function sleepNextDay() {
+    initAudio(); sfx('sleep');
     state.day++; state.timeMinutes = 6 * 60 + 30; state.energy = state.maxEnergy; state.water = state.maxWater;
     state.weatherIdx = Math.random() < 0.28 ? 2 : (Math.random() < 0.55 ? 1 : 0);
     Object.keys(state.plots).forEach(k => {
@@ -154,34 +231,46 @@
   }
 
   function doAction() {
+    initAudio();
     const near = npcs.find(n => Math.hypot(n.x - state.player.x, n.z - state.player.z) < 3.4);
     if (near) { openNpc(near); return; }
+    if (state.energy <= 0) { showToast('Too tired! Tap Sleep to rest.'); return; }
     state.player.swing = state.player.swingDur;
     if ((Math.hypot(state.player.x - 21, state.player.z) < 4.6 || Math.hypot(state.player.x + 5.8, state.player.z + 3.2) < 3.0) && state.activeTool === 2) {
-      state.water = state.maxWater; showToast('Watering can refilled!'); saveGame(); updateHUD(); return;
+      state.water = state.maxWater; sfx('water'); spawnPopupFn(state.player.x, 2.3, state.player.z, 'Refilled!'); showToast('Watering can refilled!'); saveGame(); updateHUD(); return;
     }
     if (farmActionFn()) return;
   }
 
+  function selectTool(n) {
+    state.activeTool = n;
+    document.querySelectorAll('.slot').forEach((s, i) => s.classList.toggle('active', i === n));
+    syncToolVisualFn();
+  }
+
   window.addEventListener('keydown', e => {
-    keys[e.code] = true;
+    keys[e.code] = true; initAudio();
     if (e.code === 'KeyT') { state.player.x = 16.0; state.player.z = 2.0; showToast('Arrived in Oakhaven Town'); updateHUD(); }
     if (e.code === 'KeyH') { state.player.x = 0; state.player.z = 2.4; showToast('Returned to Homestead Farm'); updateHUD(); }
     if (e.code === 'KeyM') openMarket();
     if (e.code === 'Space') doAction();
     if (e.code.startsWith('Digit')) {
       const n = Number(e.code[5]) - 1;
-      if (n >= 0 && n <= 3) {
-        state.activeTool = n;
-        document.querySelectorAll('.slot').forEach((s, i) => s.classList.toggle('active', i === n));
-      }
+      if (n >= 0 && n <= 3) selectTool(n);
     }
   });
   window.addEventListener('keyup', e => { keys[e.code] = false; });
-  document.getElementById('btn-town').onclick = () => { state.player.x = 16.0; state.player.z = 2.0; showToast('Oakhaven Town'); updateHUD(); };
-  document.getElementById('btn-home').onclick = () => { state.player.x = 0; state.player.z = 2.4; showToast('Homestead Farm'); updateHUD(); };
+  document.getElementById('btn-town').onclick = () => { initAudio(); state.player.x = 16.0; state.player.z = 2.0; showToast('Oakhaven Town'); updateHUD(); };
+  document.getElementById('btn-home').onclick = () => { initAudio(); state.player.x = 0; state.player.z = 2.4; showToast('Homestead Farm'); updateHUD(); };
   document.getElementById('btn-market').onclick = openMarket;
   document.getElementById('btn-sleep').onclick = sleepNextDay;
+  const audioBtn = document.getElementById('btn-audio');
+  if (audioBtn) audioBtn.onclick = () => {
+    audio.enabled = !audio.enabled;
+    audioBtn.innerHTML = `<span class="ic-slot" data-ic="${audio.enabled ? 'vol' : 'mute'}">${audio.enabled ? ICONS.vol : ICONS.mute}</span>`;
+    if (audio.enabled) { initAudio(); if (audio.windGain) audio.windGain.gain.value = 0.04; showToast('Audio On'); }
+    else { if (audio.windGain) audio.windGain.gain.value = 0; if (audio.waterGain) audio.waterGain.gain.value = 0; showToast('Audio Muted'); }
+  };
   document.getElementById('btn-gfx').onclick = () => {
     gfxIdx = (gfxIdx + 1) % GFX.length;
     if (rendererRef) rendererRef.setPixelRatio(Math.min(window.devicePixelRatio || 1, GFX[gfxIdx].dpr));
@@ -190,14 +279,12 @@
   document.getElementById('npc-close').onclick = () => document.getElementById('npc-modal').classList.remove('open');
   document.getElementById('market-close').onclick = () => document.getElementById('market-modal').classList.remove('open');
   document.getElementById('seed-cycle-btn').onclick = () => { state.activeSeedIdx = (state.activeSeedIdx + 1) % CROP_KEYS.length; updateHUD(); };
-  document.querySelectorAll('.slot').forEach(btn => btn.onclick = () => {
-    document.querySelectorAll('.slot').forEach(s => s.classList.remove('active')); btn.classList.add('active');
-    state.activeTool = Number(btn.dataset.tool);
-  });
+  document.querySelectorAll('.slot').forEach(btn => btn.onclick = () => selectTool(Number(btn.dataset.tool)));
 
   let joyX = 0, joyY = 0;
   const joy = document.getElementById('touch-joystick'), knob = document.getElementById('touch-knob');
   joy.addEventListener('touchmove', e => {
+    initAudio();
     const r = joy.getBoundingClientRect(), t = e.touches[0];
     const dx = Math.max(-32, Math.min(32, t.clientX - (r.left + r.width / 2)));
     const dy = Math.max(-32, Math.min(32, t.clientY - (r.top + r.height / 2)));
@@ -207,7 +294,7 @@
   document.getElementById('touch-action-btn').onclick = doAction;
   updateHUD();
 
-  // Initialize Three.js v6.0 Semi-Realistic World, Shaders, Architecture & Farming
+  // Initialize Three.js v7.0 Semi-Realistic World, Shaders, Props, Tools & Farming
   try {
     if (typeof THREE === 'undefined') throw new Error('Three.js failed to load');
     const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return s - Math.floor(s); };
@@ -328,7 +415,13 @@
         ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, s, s);
         for (let i = 0; i < s; i += 4) { ctx.fillStyle = 'rgba(255,255,255,0.2)'; ctx.fillRect(0, i, s, 1); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(i, 0, 1, s); }
         noisePass(ctx, s, 8, 0.18);
-      }, 2, 2, false)
+      }, 2, 2, false),
+      signTex: makeTex(256, (ctx, s) => {
+        ctx.fillStyle = '#5c3a21'; ctx.fillRect(0, 0, s, s);
+        ctx.strokeStyle = '#3b2412'; ctx.lineWidth = 10; ctx.strokeRect(10, 10, s - 20, s - 20);
+        ctx.fillStyle = '#f8efde'; ctx.font = 'bold 34px sans-serif'; ctx.textAlign = 'center';
+        ctx.fillText('OAKHAVEN', s / 2, 118); ctx.font = 'bold 20px sans-serif'; ctx.fillStyle = '#f5ba38'; ctx.fillText('MARKET SQUARE', s / 2, 158);
+      })
     };
     TEX.roofRed = TEX.roofTex(146, 48, 34);
     TEX.roofSlate = TEX.roofTex(60, 74, 88);
@@ -395,6 +488,12 @@
     const part = (geo, material, pos = [0,0,0], rot = [0,0,0], cast = true) => {
       const mesh = new THREE.Mesh(geo, material); mesh.position.set(...pos); mesh.rotation.set(...rot);
       mesh.castShadow = cast; mesh.receiveShadow = true; return mesh;
+    };
+
+    const popupLayer = document.getElementById('popup-layer');
+    spawnPopupFn = (wx, wy, wz, text) => {
+      const el = document.createElement('div'); el.className = 'world-popup'; el.textContent = text;
+      popupLayer.appendChild(el); popups.push({ el, x: wx, y: wy, z: wz, life: 1.0 });
     };
 
     // Aesthetic Rounded Block-Style Two-Segment Articulated Character Rig
@@ -465,7 +564,7 @@
       return g;
     }
 
-    function animateRig(g, moveAmt, cycle, dt, tNow, swing = 0, swingDur = 0.38) {
+    function animateRig(g, moveAmt, cycle, dt, tNow, swing = 0, swingDur = 0.36) {
       const u = g.userData, idleBreath = Math.sin(tNow * 2.1 + u.phase) * 0.018, stride = Math.sin(cycle) * moveAmt;
       u.lLeg.hip.rotation.x = stride * 0.68; u.lLeg.knee.rotation.x = Math.max(0, -Math.cos(cycle)) * 0.58 * moveAmt;
       u.rLeg.hip.rotation.x = -stride * 0.68; u.rLeg.knee.rotation.x = Math.max(0, Math.cos(cycle)) * 0.58 * moveAmt;
@@ -570,7 +669,7 @@
       scene.add(part(new THREE.SphereGeometry(0.09, 6, 6), mat([0xe85d75, 0xf6c542, 0xffffff, 0xe88d55][i % 4], 0.7), [fx, 0.44, fz], [0,0,0], false));
     }
 
-    // Timber-Framed Semi-Realistic Buildings (windows, shutters, chimney smoke, flower boxes)
+    // Timber-Framed Semi-Realistic Buildings
     function buildBuilding(x, z, ry, roofTex, awningCol) {
       const g = new THREE.Group();
       const timber = mat(0x4b2e19, 0.86, 0, { map: TEX.wood });
@@ -579,15 +678,12 @@
       for (const sx of [-3.1, 3.1]) for (const sz of [-2.4, 2.4]) g.add(part(new THREE.BoxGeometry(0.26, 3.06, 0.26), timber, [sx, 2.02, sz]));
       const roof = part(new THREE.ConeGeometry(5.05, 2.45, 4), mat(0xffffff, 0.82, 0.04, { map: roofTex, bumpMap: TEX.roofBump, bumpScale: 0.08 }), [0, 4.65, 0], [0, Math.PI / 4, 0]);
       roof.scale.set(1.02, 1, 0.82); g.add(roof);
-      // Chimney + smoke puff
       g.add(part(new THREE.BoxGeometry(0.75, 1.8, 0.75), fStone, [1.8, 4.9, -0.9]));
       const puff = part(new THREE.SphereGeometry(0.24, 8, 6), new THREE.MeshBasicMaterial({ color: 0xf4f2ee, transparent: true, opacity: 0.45 }), [1.8, 6.0, -0.9], [0,0,0], false);
       g.add(puff); smokePuffs.push({ mesh: puff, baseY: 5.95, phase: Math.random() * 6.28 });
-      // Door & Awning
       g.add(part(new THREE.BoxGeometry(1.32, 2.05, 0.14), timber, [0, 1.52, 2.42]));
       g.add(part(new THREE.BoxGeometry(0.1, 0.1, 0.08), mat(0xf5ba38, 0.25, 0.9), [0.42, 1.45, 2.52]));
       g.add(part(new THREE.BoxGeometry(5.6, 0.22, 1.35), mat(awningCol, 0.85), [0, 2.72, 2.86], [0.22, 0, 0]));
-      // Glowing Mullioned Windows + Flower Boxes
       for (const wx of [-1.9, 1.9]) {
         const wMat = new THREE.MeshStandardMaterial({ color: 0xffe4a3, emissive: 0xffb74d, emissiveIntensity: 0.2, roughness: 0.25 });
         windowMats.push(wMat);
@@ -606,7 +702,12 @@
     buildBuilding(13.5, 11.2, Math.PI, TEX.roofSlate, 0x6d4c41);
     buildBuilding(0, -8.5, 0, TEX.roofRed, 0xb73e3e);
 
-    // Wrought-iron Street Lamps around Town & Road
+    // Town Welcome Signpost & Street Lamps
+    const signG = new THREE.Group(), woodM = mat(0x6e4425, 0.85, 0, { map: TEX.wood });
+    signG.add(part(new THREE.BoxGeometry(0.22, 2.8, 0.22), woodM, [0, 1.4, 0]));
+    signG.add(part(new THREE.BoxGeometry(2.0, 0.95, 0.14), mat(0xffffff, 0.78, 0, { map: TEX.signTex }), [0, 2.35, 0.1]));
+    signG.position.set(11.4, 0, -4.0); signG.rotation.y = -0.35; scene.add(signG); addCollider(11.4, -4.0, 0.65);
+
     for (const [lx, lz] of [[11.5, -2.5], [11.5, 2.5], [16.0, -7.2], [26.0, -7.2], [16.0, 6.8], [26.0, 6.8]]) {
       const lp = new THREE.Group();
       lp.add(part(new THREE.CylinderGeometry(0.08, 0.14, 3.4, 8), mat(0x282d31, 0.6, 0.65), [0, 1.7, 0]));
@@ -618,6 +719,20 @@
     }
     const townGlow = new THREE.PointLight(0xffb74d, 0, 26, 1.4); townGlow.position.set(21, 4.2, 0); scene.add(townGlow); lampLights.push(townGlow);
 
+    // Market Crates/Barrels & Bram's Blacksmith Anvil + Forge Glow
+    const propCrate = (x, z, ry = 0) => {
+      const g = new THREE.Group();
+      g.add(part(new THREE.BoxGeometry(0.85, 0.72, 0.85), woodM, [0, 0.36, 0]));
+      g.add(part(new THREE.CylinderGeometry(0.32, 0.35, 0.78, 10), mat(0x5b371d, 0.88), [0.85, 0.39, 0.15]));
+      g.position.set(x, 0, z); g.rotation.y = ry; scene.add(g); addCollider(x, z, 0.7);
+    };
+    propCrate(17.4, -8.5, 0.2); propCrate(29.0, -3.5, -0.4);
+    const anvil = new THREE.Group();
+    anvil.add(part(new THREE.BoxGeometry(0.9, 0.35, 0.5), mat(0x2a2d30, 0.45, 0.82), [0, 0.58, 0]));
+    anvil.add(part(new THREE.CylinderGeometry(0.3, 0.36, 0.42, 8), mat(0x4a2f19, 0.9), [0, 0.21, 0]));
+    anvil.position.set(25.2, 0, 7.6); scene.add(anvil); addCollider(25.2, 7.6, 0.7);
+    const forgeLight = new THREE.PointLight(0xff6b2b, 1.4, 8, 1.6); forgeLight.position.set(25.6, 1.2, 8.2); scene.add(forgeLight);
+
     // Benches with solid collision
     for (const [bx, bz, ry] of [[21, -4.7, 0], [21, 4.7, Math.PI], [16.3, 0, Math.PI / 2], [25.7, 0, -Math.PI / 2]]) {
       const b = new THREE.Group(), mW = mat(0x9b6b42, 0.82, 0, { map: TEX.wood }), mI = mat(0x2d3033, 0.6, 0.6);
@@ -628,7 +743,7 @@
       b.position.set(bx, 0, bz); b.rotation.y = ry; scene.add(b); addCollider(bx, bz, 1.32);
     }
 
-    // Homestead Well & Shipping Bin
+    // Homestead Well, Shipping Bin & Split-Rail Garden Fence
     const well = new THREE.Group();
     well.add(part(new THREE.CylinderGeometry(1.05, 1.15, 0.9, 14), fStone, [0, 0.45, 0]));
     const ww = new THREE.Mesh(new THREE.CircleGeometry(0.84, 18), liquidWaterMat); ww.rotation.x = -Math.PI / 2; ww.position.y = 0.86; well.add(ww);
@@ -638,6 +753,18 @@
     bin.add(part(new THREE.BoxGeometry(1.5, 0.95, 1.05), mat(0x7d4c27, 0.84, 0, { map: TEX.wood }), [0, 0.48, 0]));
     bin.add(part(new THREE.BoxGeometry(1.58, 0.14, 1.12), mat(0x523118, 0.86), [0, 0.98, 0]));
     bin.position.set(4.8, 0, -4.8); scene.add(bin); addCollider(4.8, -4.8, 1.05);
+
+    const fenceSeg = (x1, z1, x2, z2) => {
+      const len = Math.hypot(x2 - x1, z2 - z1), ang = Math.atan2(x2 - x1, z2 - z1);
+      const fg = new THREE.Group();
+      fg.add(part(new THREE.BoxGeometry(0.16, 0.92, 0.16), woodM, [0, 0.46, 0]));
+      fg.add(part(new THREE.BoxGeometry(0.16, 0.92, 0.16), woodM, [0, 0.46, len]));
+      fg.add(part(new THREE.BoxGeometry(0.08, 0.1, len), woodM, [0, 0.72, len / 2]));
+      fg.add(part(new THREE.BoxGeometry(0.08, 0.1, len), woodM, [0, 0.38, len / 2]));
+      fg.position.set(x1, 0, z1); fg.rotation.y = ang; scene.add(fg);
+    };
+    fenceSeg(-6.2, -2.6, -6.2, 6.2); fenceSeg(-6.2, 6.2, 4.4, 6.2);
+    fenceSeg(4.4, 6.2, 4.4, 2.2); fenceSeg(4.4, -2.6, 4.4, -1.6);
 
     // Interactive Homestead Farm Plots (6x4 grid)
     const tileSize = 1.65, plotMeshes = new Map(), soilDryMat = mat(0xffffff, 0.94, 0, { map: TEX.soilDry }), soilWetMat = mat(0xffffff, 0.55, 0.08, { map: TEX.soilWet });
@@ -690,32 +817,52 @@
       trees.push({ mesh: tr, x: tx, z: tz, hp: 3, cut: false });
     }
 
+    // Wildflower Clusters in Meadow
+    const flowerCols = [0xf6c542, 0xe85d75, 0xffffff, 0x9b8bf4];
+    for (let i = 0; i < 48; i++) {
+      const wx = (hash2(i * 2.1, 4.3) - 0.5) * 66 + 12, wz = (hash2(8.1, i * 1.7) - 0.5) * 52;
+      if (Math.hypot(wx - 21, wz) < 10.6 || (wx > -1 && wx < 19 && Math.abs(wz) < 2.6) || (wx > -6.5 && wx < 5 && wz > -3.5 && wz < 6.8)) continue;
+      const fl = part(new THREE.SphereGeometry(0.09, 6, 5), mat(flowerCols[i % 4], 0.72), [wx, 0.22, wz], [0,0,0], false);
+      scene.add(fl);
+    }
+
     farmActionFn = () => {
       const tx = state.player.x + Math.sin(state.player.yaw) * 1.4, tz = state.player.z + Math.cos(state.player.yaw) * 1.4;
       const gx = Math.round(tx / tileSize), gz = Math.round(tz / tileSize), key = `${gx},${gz}`;
+      const tier = TOOLS[state.toolLevel] || TOOLS[0];
       if (state.activeTool === 3) {
         const tree = trees.find(t => !t.cut && Math.hypot(t.x - tx, t.z - tz) < 1.8);
-        if (tree) { tree.hp--; if (tree.hp <= 0) { tree.cut = true; scene.remove(tree.mesh); state.bag.wood += 3; showToast('+3 Hardwood!'); } else showToast('Chopped tree...'); saveGame(); return true; }
+        if (tree) {
+          state.energy = Math.max(0, state.energy - tier.energy); sfx('chop');
+          tree.hp -= tier.chopDmg;
+          if (tree.hp <= 0) { tree.cut = true; scene.remove(tree.mesh); state.bag.wood += 3; spawnPopupFn(tree.x, 2.2, tree.z, '+3 Hardwood'); showToast('+3 Hardwood!'); }
+          else showToast(`Chopped tree (${Math.max(0, tree.hp)} left)`);
+          saveGame(); updateHUD(); return true;
+        }
       }
       if (gx < -3 || gx > 2 || gz < -1 || gz > 3) return false;
       const p = state.plots[key];
       if (state.activeTool === 0 && !p) {
+        state.energy = Math.max(0, state.energy - tier.energy); sfx('till');
         state.plots[key] = { gx, gz, cropId: null, stage: 0, progress: 0, watered: state.weatherIdx === 2 };
-        syncPlotVisual(key); showToast('Tilled soil'); saveGame(); return true;
+        syncPlotVisual(key); spawnPopupFn(gx * tileSize, 0.8, gz * tileSize, 'Tilled'); showToast('Tilled soil'); saveGame(); updateHUD(); return true;
       }
       if (state.activeTool === 1 && p && !p.cropId) {
         const ck = CROP_KEYS[state.activeSeedIdx];
         if (state.seeds[ck] <= 0) { showToast(`Out of ${CROPS[ck].name} seeds!`); return true; }
-        state.seeds[ck]--; p.cropId = ck; p.stage = 1; p.progress = 0; syncPlotVisual(key); showToast(`Planted ${CROPS[ck].name}`); saveGame(); updateHUD(); return true;
+        state.seeds[ck]--; p.cropId = ck; p.stage = 1; p.progress = 0; sfx('plant');
+        syncPlotVisual(key); spawnPopupFn(gx * tileSize, 0.9, gz * tileSize, `Planted ${CROPS[ck].name}`); showToast(`Planted ${CROPS[ck].name}`); saveGame(); updateHUD(); return true;
       }
       if (state.activeTool === 2 && p) {
         if (state.water <= 0) { showToast('Can empty! Refill at well or fountain.'); return true; }
-        state.water--; p.watered = true; syncPlotVisual(key); showToast('Watered plot'); saveGame(); updateHUD(); return true;
+        state.water--; p.watered = true; sfx('water');
+        syncPlotVisual(key); spawnPopupFn(gx * tileSize, 0.9, gz * tileSize, 'Watered'); showToast('Watered plot'); saveGame(); updateHUD(); return true;
       }
       if (state.activeTool === 3 && p && p.cropId && p.stage >= 3) {
-        state.bag[p.cropId] = (state.bag[p.cropId] || 0) + 1;
-        showToast(`Harvested ${CROPS[p.cropId].name}!`); p.cropId = null; p.stage = 0; p.progress = 0;
-        syncPlotVisual(key); saveGame(); return true;
+        const cid = p.cropId; state.bag[cid] = (state.bag[cid] || 0) + 1; sfx('harvest');
+        spawnPopupFn(gx * tileSize, 1.4, gz * tileSize, `+1 ${CROPS[cid].name}!`);
+        showToast(`Harvested ${CROPS[cid].name}!`); p.cropId = null; p.stage = 0; p.progress = 0;
+        syncPlotVisual(key); saveGame(); updateHUD(); return true;
       }
       return false;
     };
@@ -799,11 +946,31 @@
     const ffMat = new THREE.PointsMaterial({ color: 0xffe46e, size: 0.18, transparent: true, opacity: 0 });
     const ffPts = new THREE.Points(ffGeo, ffMat); scene.add(ffPts);
 
+    // Player & Held Tool Mesh synced with activeTool + toolLevel metal tint
     const farmer = buildCharacter({ pack: true, scarf: true }); scene.add(farmer);
+    const handTool = new THREE.Group(); handTool.position.set(0, -0.26, 0.12); handTool.rotation.x = Math.PI * 0.42;
+    const toolHandle = part(new THREE.CylinderGeometry(0.03, 0.032, 0.72, 6), mat(0x6e4425, 0.85), [0, 0.25, 0]);
+    const toolMetalMat = mat(TOOLS[state.toolLevel].metal, 0.35, 0.78);
+    const hoeHead = part(new THREE.BoxGeometry(0.08, 0.06, 0.28), toolMetalMat, [0, 0.6, 0.12]);
+    const axeHead = part(new THREE.BoxGeometry(0.07, 0.22, 0.24), toolMetalMat, [0, 0.55, 0.1]);
+    const canMesh = part(new THREE.CylinderGeometry(0.11, 0.13, 0.22, 10), mat(0x3a9bd5, 0.4, 0.55), [0, 0.05, 0.08], [Math.PI * 0.2, 0, 0]);
+    const seedBag = part(new THREE.BoxGeometry(0.18, 0.2, 0.1), mat(0xd8b272, 0.9), [0, 0.04, 0.06]);
+    handTool.add(toolHandle, hoeHead, axeHead, canMesh, seedBag);
+    farmer.userData.rArm.elbow.add(handTool);
+    syncToolVisualFn = () => {
+      toolMetalMat.color.setHex(TOOLS[state.toolLevel].metal);
+      toolHandle.visible = state.activeTool === 0 || state.activeTool === 3;
+      hoeHead.visible = state.activeTool === 0;
+      seedBag.visible = state.activeTool === 1;
+      canMesh.visible = state.activeTool === 2;
+      axeHead.visible = state.activeTool === 3;
+    };
+    syncToolVisualFn();
+
     const labelLayer = document.getElementById('label-layer');
     npcs = [
       { id: 'clara', name: 'Clara', role: 'Seed Shopkeeper', line: 'Fresh seeds arrived! Rain keeps every plot watered for free.', x: 21, z: -7.5, patrol: [[19.2, -7.2], [22.6, -7.2]], cfg: { shirt: 0xfff3e0, pants: 0x3b6e4c, apron: 0x2e7d32, hat: 'straw', band: 0x2e7d32 } },
-      { id: 'bram', name: 'Bram', role: 'Village Blacksmith', line: 'My forge is always hot. Keep your tools sharp!', x: 27.2, z: 6.2, patrol: [[26.2, 6.0], [28.6, 5.8]], cfg: { shirt: 0x546e7a, pants: 0x263238, apron: 0x4e342e, hat: 'none', beard: true } },
+      { id: 'bram', name: 'Bram', role: 'Village Blacksmith', line: 'I can forge Copper, Steel, or Gold tools for faster harvests and bonus sell prices!', x: 27.2, z: 6.2, patrol: [[26.2, 6.0], [28.6, 5.8]], cfg: { shirt: 0x546e7a, pants: 0x263238, apron: 0x4e342e, hat: 'none', beard: true } },
       { id: 'milo', name: 'Milo', role: 'Master Baker', line: 'Take a warm Energy Croissant (+40 Energy) on the house!', x: 26.8, z: -1.6, patrol: [[26.4, -2.6], [26.6, -0.4]], cfg: { shirt: 0xffffff, pants: 0x4e342e, apron: 0xd84315, hat: 'chef' } },
       { id: 'tessa', name: 'Tessa', role: 'Carpenter', line: 'I pay a bonus for fresh Hardwood bundles from the valley pines!', x: 14.5, z: 6.2, patrol: [[13.5, 6.2], [16.0, 5.6]], cfg: { shirt: 0xb73e3e, pants: 0x365c96, apron: 0x795548, hat: 'none', scarf: true, scarfCol: 0x365c96 } }
     ].map(d => {
@@ -821,6 +988,12 @@
       grassUniforms.uTime.value = tSec; waterUniforms.uTime.value = tSec;
       state.timeMinutes = (state.timeMinutes + dt * 6) % 1440;
 
+      // Distance-faded fountain audio
+      if (audio.enabled && audio.waterGain) {
+        const df = Math.hypot(state.player.x - 21, state.player.z);
+        audio.waterGain.gain.value = Math.max(0, 1 - df / 18) * 0.065;
+      }
+
       // Real-time crop growth when watered
       Object.keys(state.plots).forEach(k => {
         const p = state.plots[k];
@@ -836,6 +1009,7 @@
       mistGeo.attributes.position.needsUpdate = true;
       smokePuffs.forEach(s => { const t = (tSec * 0.55 + s.phase) % 1.0; s.mesh.position.y = s.baseY + t * 2.1; s.mesh.scale.setScalar(0.6 + t * 1.15); s.mesh.material.opacity = (1 - t) * 0.42; });
       clouds.forEach(c => { c.position.x += dt * 0.45; if (c.position.x > 65) c.position.x = -55; });
+      forgeLight.intensity = 1.1 + Math.sin(tSec * 8.5) * 0.35;
 
       let ix = joyX + (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.ArrowLeft ? 1 : 0);
       let iz = joyY + (keys.KeyS || keys.ArrowDown ? 1 : 0) - (keys.KeyW || keys.ArrowUp ? 1 : 0);
@@ -869,13 +1043,22 @@
           if (pd < 0.25) { n.pause -= dt; if (n.pause <= 0) { n.targetIdx = (n.targetIdx + 1) % n.patrol.length; n.pause = 2.2 + Math.random() * 2; } }
           else { n.x += (dx / pd) * 1.45 * dt; n.z += (dz / pd) * 1.45 * dt; n.yaw = lerpAngle(n.yaw, Math.atan2(dx, dz), Math.min(1, dt * 7)); n.walkCycle += dt * 3.1; nMove = 0.6; }
         }
-        n.mesh.position.set(n.x, 0, n.z); n.mesh.rotation.y = n.yaw; animateRig(n.mesh, nMove, n.walkCycle, dt, tSec, 0, 0.38);
+        n.mesh.position.set(n.x, 0, n.z); n.mesh.rotation.y = n.yaw; animateRig(n.mesh, nMove, n.walkCycle, dt, tSec, 0, 0.36);
         if (d < 3.4) hintText = `Space / Tap to talk to ${n.name}`;
         vProj.set(n.x, 2.38, n.z).project(camera);
         n.el.style.left = `${(vProj.x * 0.5 + 0.5) * window.innerWidth}px`; n.el.style.top = `${(-vProj.y * 0.5 + 0.5) * window.innerHeight}px`;
         n.el.style.opacity = vProj.z < 1 && d < 26 ? '1' : '0';
       });
       const hEl = document.getElementById('context-hint'); hEl.textContent = hintText; hEl.classList.toggle('visible', !!hintText);
+
+      // Update floating world popups
+      for (let i = popups.length - 1; i >= 0; i--) {
+        const p = popups[i]; p.life -= dt * 0.85; p.y += dt * 1.05;
+        if (p.life <= 0) { p.el.remove(); popups.splice(i, 1); continue; }
+        vProj.set(p.x, p.y, p.z).project(camera);
+        p.el.style.left = `${(vProj.x * 0.5 + 0.5) * window.innerWidth}px`; p.el.style.top = `${(-vProj.y * 0.5 + 0.5) * window.innerHeight}px`;
+        p.el.style.opacity = String(Math.max(0, p.life));
+      }
 
       // Dynamic Day/Night Atmosphere Cycle
       const ang = (state.timeMinutes / 1440 - 0.25) * Math.PI * 2, sunY = Math.sin(ang);
