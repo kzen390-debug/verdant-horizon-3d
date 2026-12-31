@@ -294,7 +294,7 @@
   document.getElementById('touch-action-btn').onclick = doAction;
   updateHUD();
 
-  // Initialize Three.js v7.0 Semi-Realistic World, Shaders, Props, Tools & Farming
+  // Initialize Three.js v8.0 Semi-Realistic World, Atmosphere, Shaders, Props, Tools & Farming
   try {
     if (typeof THREE === 'undefined') throw new Error('Three.js failed to load');
     const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123; return s - Math.floor(s); };
@@ -468,6 +468,18 @@
     );
     scene.add(skyDome);
 
+    // Nighttime Starfield Dome & Glowing Moon Disc
+    const starGeo = new THREE.BufferGeometry(), starArr = new Float32Array(260 * 3);
+    for (let i = 0; i < 260; i++) {
+      const th = Math.random() * Math.PI * 2, ph = Math.acos(0.18 + Math.random() * 0.82), r = 148;
+      starArr[i * 3] = Math.sin(ph) * Math.cos(th) * r; starArr[i * 3 + 1] = Math.cos(ph) * r; starArr[i * 3 + 2] = Math.sin(ph) * Math.sin(th) * r;
+    }
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starArr, 3));
+    const starMat = new THREE.PointsMaterial({ color: 0xeef5ff, size: 1.05, transparent: true, opacity: 0, depthWrite: false });
+    const starField = new THREE.Points(starGeo, starMat); scene.add(starField);
+    const moonMat = new THREE.MeshBasicMaterial({ color: 0xfff3d4, transparent: true, opacity: 0, depthWrite: false });
+    const moonDisc = new THREE.Mesh(new THREE.SphereGeometry(4.2, 16, 12), moonMat); scene.add(moonDisc);
+
     const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.2, 240);
     const camYaw = 0.48, camPitch = 0.48, camDist = 11.4;
 
@@ -482,7 +494,7 @@
     scene.add(sunLight); scene.add(sunLight.target);
     const rim = new THREE.DirectionalLight(0x82b2e3, 0.24); rim.position.set(-20, 14, -22); scene.add(rim);
 
-    const colliders = [], windowMats = [], lanternMats = [], lampLights = [], smokePuffs = [];
+    const colliders = [], windowMats = [], lanternMats = [], lanternHalos = [], lampLights = [], smokePuffs = [];
     const addCollider = (x, z, r) => colliders.push({ x, z, r });
     const mat = (color, r = 0.84, m = 0.04, extra = {}) => new THREE.MeshStandardMaterial({ color, roughness: r, metalness: m, ...extra });
     const part = (geo, material, pos = [0,0,0], rot = [0,0,0], cast = true) => {
@@ -592,6 +604,11 @@
     const cobbleMat = mat(0xc9b898, 0.88, 0.02, { map: TEX.cobble, bumpMap: TEX.cobbleBump, bumpScale: 0.11 });
     const plaza = new THREE.Mesh(new THREE.CircleGeometry(9.8, 32), cobbleMat); plaza.rotation.x = -Math.PI / 2; plaza.position.set(21, 0.025, 0); plaza.receiveShadow = true; scene.add(plaza);
     const road = new THREE.Mesh(new THREE.PlaneGeometry(24, 3.4), cobbleMat); road.rotation.x = -Math.PI / 2; road.position.set(9.5, 0.028, 0); road.receiveShadow = true; scene.add(road);
+    const puddleMat = new THREE.MeshStandardMaterial({ color: 0x3b657a, roughness: 0.08, metalness: 0.82, transparent: true, opacity: 0 });
+    const puddles = [[6.5, 0.4, 1.3], [11.8, -0.5, 1.15], [17.8, 4.2, 1.45], [24.2, -3.9, 1.2]].map(([px, pz, pr]) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(pr, 20), puddleMat);
+      m.rotation.x = -Math.PI / 2; m.position.set(px, 0.036, pz); scene.add(m); return m;
+    });
 
     // Real Liquid Fountain Water Shader (Ripples + Caustics + Fresnel + Falling Arcs)
     const waterUniforms = { uTime: { value: 0 } };
@@ -702,7 +719,7 @@
     buildBuilding(13.5, 11.2, Math.PI, TEX.roofSlate, 0x6d4c41);
     buildBuilding(0, -8.5, 0, TEX.roofRed, 0xb73e3e);
 
-    // Town Welcome Signpost & Street Lamps
+    // Town Welcome Signpost & Street Lamps with Dusk Additive Halos
     const signG = new THREE.Group(), woodM = mat(0x6e4425, 0.85, 0, { map: TEX.wood });
     signG.add(part(new THREE.BoxGeometry(0.22, 2.8, 0.22), woodM, [0, 1.4, 0]));
     signG.add(part(new THREE.BoxGeometry(2.0, 0.95, 0.14), mat(0xffffff, 0.78, 0, { map: TEX.signTex }), [0, 2.35, 0.1]));
@@ -714,6 +731,8 @@
       const lm = new THREE.MeshStandardMaterial({ color: 0xfff0c2, emissive: 0xffb74d, emissiveIntensity: 0.25, roughness: 0.2 });
       lanternMats.push(lm);
       lp.add(part(new THREE.BoxGeometry(0.32, 0.42, 0.32), lm, [0, 3.55, 0], [0,0,0], false));
+      const hMat = new THREE.SpriteMaterial({ color: 0xffc66e, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
+      const halo = new THREE.Sprite(hMat); halo.position.set(0, 3.58, 0); halo.scale.set(2.8, 2.8, 1); lp.add(halo); lanternHalos.push(hMat);
       lp.add(part(new THREE.ConeGeometry(0.28, 0.22, 4), mat(0x282d31, 0.6, 0.65), [0, 3.85, 0], [0, Math.PI / 4, 0]));
       lp.position.set(lx, 0, lz); scene.add(lp); addCollider(lx, lz, 0.35);
     }
@@ -778,6 +797,7 @@
         const g = new THREE.Group();
         const soil = new THREE.Mesh(new THREE.PlaneGeometry(tileSize * 0.92, tileSize * 0.92), soilDryMat);
         soil.rotation.x = -Math.PI / 2; soil.position.y = 0.032; soil.receiveShadow = true; g.add(soil);
+        const rim = new THREE.Mesh(new THREE.BoxGeometry(tileSize * 0.96, 0.04, tileSize * 0.96), mat(0x5b3b22, 0.92)); rim.position.y = 0.012; rim.receiveShadow = true; g.add(rim);
         g.position.set(p.gx * tileSize, 0, p.gz * tileSize); scene.add(g);
         entry = { g, soil, cropObj: null, stage: -1 }; plotMeshes.set(key, entry);
       }
@@ -946,6 +966,21 @@
     const ffMat = new THREE.PointsMaterial({ color: 0xffe46e, size: 0.18, transparent: true, opacity: 0 });
     const ffPts = new THREE.Points(ffGeo, ffMat); scene.add(ffPts);
 
+    // Sunlit Daytime Pollen Motes & Soaring Valley Birds
+    const polGeo = new THREE.BufferGeometry(), polArr = new Float32Array(55 * 3);
+    for (let i = 0; i < 55; i++) { polArr[i * 3] = (Math.random() - 0.5) * 34; polArr[i * 3 + 1] = 0.5 + Math.random() * 4.2; polArr[i * 3 + 2] = (Math.random() - 0.5) * 34; }
+    polGeo.setAttribute('position', new THREE.BufferAttribute(polArr, 3));
+    const polMat = new THREE.PointsMaterial({ color: 0xfff3b8, size: 0.11, transparent: true, opacity: 0.45, depthWrite: false });
+    const polPts = new THREE.Points(polGeo, polMat); scene.add(polPts);
+    const birds = [];
+    for (let i = 0; i < 6; i++) {
+      const bg = new THREE.Group(), bm = mat(0x2d3238, 0.8);
+      const wl = part(new THREE.BoxGeometry(0.46, 0.04, 0.16), bm, [-0.24, 0, 0], [0,0,0], false);
+      const wr = part(new THREE.BoxGeometry(0.46, 0.04, 0.16), bm, [0.24, 0, 0], [0,0,0], false);
+      bg.add(wl, wr); scene.add(bg);
+      birds.push({ g: bg, wl, wr, ang: i * 1.05, r: 16 + (i % 3) * 6, h: 15 + (i % 3) * 3.5, spd: 0.24 + (i % 2) * 0.08 });
+    }
+
     // Player & Held Tool Mesh synced with activeTool + toolLevel metal tint
     const farmer = buildCharacter({ pack: true, scarf: true }); scene.add(farmer);
     const handTool = new THREE.Group(); handTool.position.set(0, -0.26, 0.12); handTool.rotation.x = Math.PI * 0.42;
@@ -1087,6 +1122,19 @@
       camera.position.lerp(new THREE.Vector3(state.player.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist, 1.55 + Math.sin(camPitch) * camDist, state.player.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist), 0.1);
       camera.lookAt(state.player.x, 1.25, state.player.z);
       skyDome.position.copy(camera.position);
+      starField.position.copy(camera.position); starMat.opacity = Math.max(0, Math.min(0.88, (0.52 - dayF) * 2.2));
+      moonDisc.position.set(camera.position.x - Math.cos(ang) * 125, Math.max(-20, -sunY * 115), camera.position.z - 52);
+      moonMat.opacity = Math.max(0, Math.min(0.95, (0.48 - dayF) * 2.4));
+      lanternHalos.forEach(hm => { hm.opacity = Math.max(0, Math.min(0.55, nightGlow * 0.34)); });
+      const wetRain = state.weatherIdx === 2;
+      puddleMat.opacity = wetRain ? 0.58 : 0; cobbleMat.roughness = wetRain ? 0.44 : 0.88;
+      polMat.opacity = wetRain ? 0 : Math.max(0.1, dayF * 0.48);
+      polPts.position.set(state.player.x + Math.sin(tSec * 0.2) * 1.2, Math.sin(tSec * 0.4) * 0.2, state.player.z);
+      birds.forEach(b => {
+        b.ang += dt * b.spd; const bx = 12 + Math.cos(b.ang) * b.r, bz = Math.sin(b.ang) * b.r;
+        b.g.position.set(bx, b.h + Math.sin(tSec * 0.8 + b.ang) * 0.8, bz); b.g.rotation.y = -b.ang;
+        const flap = Math.sin(tSec * 7.5 + b.ang * 3) * 0.45; b.wl.rotation.z = flap; b.wr.rotation.z = -flap;
+      });
       sunLight.position.set(state.player.x + 22, Math.max(12, 36 * dayF), state.player.z + 18); sunLight.target.position.set(state.player.x, 0, state.player.z);
 
       hudT += dt; if (hudT > 0.25) { hudT = 0; updateHUD(); }
